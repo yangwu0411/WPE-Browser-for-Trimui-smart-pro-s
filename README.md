@@ -1,4 +1,4 @@
-# WPE Browser for Trimui smart pro s
+# WPE Trimui
 
 TrimUI Smart Pro S（A523 / Mali-G57）掌机浏览器，基于 Stanislav Matveyev（matweew）的 [WPE Browser](https://github.com/matweew/wpe-tsp) v0.3.2。Smart Pro S 适配由 [yangwu0411](https://github.com/yangwu0411) 发布。
 
@@ -8,7 +8,7 @@ TrimUI Smart Pro S（A523 / Mali-G57）掌机浏览器，基于 Stanislav Matvey
 
 1. 在 Releases 中下载文件名以 `WPE-Browser-for-Trimui-smart-pro-s` 开头的 ZIP。
 2. 解压，将整个 `WPESmart` 文件夹复制到 SD 卡的 `Apps` 目录。确认路径为 `Apps/WPESmart/config.json`。启动程序依赖这个目录名。
-3. 安全弹出 SD 卡，插回掌机。联网后刷新应用列表，打开 **WPE Browser for Trimui smart pro s**。
+3. 安全弹出 SD 卡，插回掌机。联网后刷新应用列表，打开 **WPE Trimui**。
 
 浏览器使用独立配置目录 `/mnt/UDISK/wpe-browser-smartpros`。首次使用需要自行登录网站。升级前请先保存原有的 WPESmart 文件夹。
 
