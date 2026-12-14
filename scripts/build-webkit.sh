@@ -6,15 +6,17 @@
 # Downloads the WPE WebKit release tarball into src/ if needed and applies patches/*.patch.
 set -euo pipefail
 
-WEBKIT_VERSION=2.54.3
+WEBKIT_VERSION=${WEBKIT_VERSION:-2.54.3}
+SOURCE_DIR=${WEBKIT_SOURCE_DIR:-/work/src}
+PATCH_DIR=${WEBKIT_PATCH_DIR:-/work/patches}
 # WEBKIT_SRC: an existing patched tree to build instead (e.g. one updated in place from the previous
 # release, so the build directory and its objects stay valid)
-SRC=${WEBKIT_SRC:-/work/src/wpewebkit-${WEBKIT_VERSION}}
-BUILD=/work/build/webkit
+SRC=${WEBKIT_SRC:-$SOURCE_DIR/wpewebkit-${WEBKIT_VERSION}}
+BUILD=${WEBKIT_BUILD_DIR:-/work/build/webkit}
 # Install prefix == location on the device, so WebKit finds its helper processes
 # (WPEWebProcess, WPENetworkProcess) at the compiled-in libexec path.
-PREFIX=/mnt/SDCARD/Apps/WPE
-STAGE=/work/build/stage
+PREFIX=${WEBKIT_INSTALL_PREFIX:-/mnt/SDCARD/Apps/WPE}
+STAGE=${WEBKIT_STAGE_DIR:-/work/build/stage}
 # Jobs: by default half of the PC, the smaller of half the CPU threads and half the RAM at
 # ~1.5 GB per job (WebCore's unified sources need that much each)
 half_cpus=$(( $(nproc) / 2 ))
@@ -24,14 +26,17 @@ JOBS=${1:-$(( half_cpus < half_ram_jobs ? half_cpus : half_ram_jobs ))}
 
 # Fetch + unpack the release tarball on first use, then apply our patches once.
 if [ ! -d "$SRC" ]; then
-    mkdir -p /work/src
-    TARBALL=/work/src/wpewebkit-${WEBKIT_VERSION}.tar.xz
+    mkdir -p "$SOURCE_DIR"
+    TARBALL=$SOURCE_DIR/wpewebkit-${WEBKIT_VERSION}.tar.xz
     [ -f "$TARBALL" ] || wget -O "$TARBALL" "https://wpewebkit.org/releases/wpewebkit-${WEBKIT_VERSION}.tar.xz"
-    tar -xf "$TARBALL" -C /work/src
+    if [ -n "${WEBKIT_TARBALL_SHA256:-}" ]; then
+        printf '%s  %s\n' "$WEBKIT_TARBALL_SHA256" "$TARBALL" | sha256sum --check
+    fi
+    tar -xf "$TARBALL" -C "$SOURCE_DIR"
 fi
 
 if [ ! -f "$SRC/.patched" ]; then
-    for p in /work/patches/*.patch; do
+    for p in "$PATCH_DIR"/*.patch; do
         echo "Applying $p"
         patch -d "$SRC" -p1 --forward < "$p"
     done
@@ -63,16 +68,17 @@ cmake -S "$SRC" -B "$BUILD" -G Ninja \
     -DENABLE_SPEECH_SYNTHESIS=OFF \
     -DUSE_GSTREAMER=ON \
     -DUSE_GSTREAMER_GL=OFF \
-    -DUSE_GSTREAMER_WEBRTC=OFF \
+    -DUSE_GSTREAMER_WEBRTC="${WEBKIT_USE_GSTREAMER_WEBRTC:-OFF}" \
+    -DENABLE_WEB_RTC="${WEBKIT_ENABLE_WEB_RTC:-OFF}" \
     -DENABLE_VIDEO=ON \
     -DENABLE_WEB_AUDIO=ON \
     -DENABLE_MEDIA_SOURCE=ON \
     -DENABLE_VIDEO_USES_ELEMENT_FULLSCREEN=ON \
     -DENABLE_MEDIA_CONTROLS_CONTEXT_MENUS=ON \
-    -DENABLE_MEDIA_STREAM=OFF \
-    -DENABLE_MEDIA_RECORDER=OFF \
+    -DENABLE_MEDIA_STREAM="${WEBKIT_ENABLE_MEDIA_STREAM:-OFF}" \
+    -DENABLE_MEDIA_RECORDER="${WEBKIT_ENABLE_MEDIA_RECORDER:-OFF}" \
     -DENABLE_MEDIA_SESSION=OFF \
-    -DENABLE_WEB_CODECS=OFF \
+    -DENABLE_WEB_CODECS="${WEBKIT_ENABLE_WEB_CODECS:-OFF}" \
     -DENABLE_ENCRYPTED_MEDIA=OFF \
     -DENABLE_GAMEPAD=OFF \
     -DENABLE_WEBGL=ON \

@@ -106,6 +106,15 @@ BUNDLE_MANIFEST=/work/build/bundled-libs.tsv /work/scripts/bundle-libs.sh "$DEVI
 aarch64-linux-gnu-strip --strip-unneeded "$OUT/bin/wpe-tsp" "$OUT"/libexec/wpe-webkit-2.0/* "$OUT"/lib/*.so* \
     "$OUT"/lib/gstreamer-1.0/*.so 2>/dev/null || true
 
+# Smart Pro S uses the firmware Mali/GBM stack. Keep the compatibility shim scoped
+# to the WebKit subprocess so SDL and the main application keep their native EGL.
+mkdir -p "$OUT/smartpros-egl"
+aarch64-linux-gnu-gcc-12 -O2 -Wall -Wextra -shared -fPIC \
+    -o "$OUT/smartpros-egl/libEGL.so.1" /work/app/smartpros-egl.c -ldl -pthread
+web_process_dir="$OUT/libexec/wpe-webkit-2.0"
+mv "$web_process_dir/WPEWebProcess" "$web_process_dir/WPEWebProcess.native"
+install -m 755 /work/app/web-process.sh "$web_process_dir/WPEWebProcess"
+
 # --- licenses: ours, an overview, and every third-party license text (scripts/licenses.py)
 mkdir -p "$OUT/licenses"
 cp /work/LICENSE /work/licenses/README.md "$OUT/licenses/"

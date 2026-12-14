@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WPE display benchmark</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; color: white; background: #192039; font: 20px sans-serif; overflow: hidden }
+main { width: 100vw; will-change: transform; animation: scroll 3s linear infinite }
+article { height: 110px; padding: 18px 30px; border-bottom: 2px solid #ffffff99; background: linear-gradient(110deg, #274167, #244246 67%, #8c4f30) }
+article:nth-child(even) { background: linear-gradient(110deg, #564c83, #4a2d49 67%, #31566a) }
+p { margin: 6px 0 }
+aside { position: fixed; z-index: 1; inset: 0 0 auto; height: 30px; display: flex }
+aside span { flex: 1 }
+aside span:nth-child(1) { background: #e02030 }
+aside span:nth-child(2) { background: #20d050 }
+aside span:nth-child(3) { background: #3060e0 }
+@keyframes scroll { to { transform: translateY(-660px) } }
+</style>
+<main id="cards"></main>
+<aside aria-hidden="true"><span></span><span></span><span></span></aside>
+<script>
+for (let index = 0; index < 18; index++) {
+    const card = document.createElement("article");
+    const title = document.createElement("strong");
+    title.textContent = "WPE display benchmark " + (index + 1);
+    const line = document.createElement("p");
+    line.textContent = "Scrolling content with gradients, text and borders";
+    card.append(title, line);
+    document.getElementById("cards").append(card);
+}
+</script>

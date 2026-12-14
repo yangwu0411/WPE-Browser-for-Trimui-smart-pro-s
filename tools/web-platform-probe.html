@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>WPE standards probe</title>
+<pre id="result">Running…</pre>
+<script>
+(async () => {
+    const report = {
+        secureContext: isSecureContext,
+        wasm: typeof WebAssembly === "object" && WebAssembly.validate(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0)),
+        trustedTypes: !!window.trustedTypes,
+        mse: typeof MediaSource === "function" && MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"'),
+        managedMediaSource: typeof ManagedMediaSource === "function",
+        webCodecs: typeof VideoDecoder === "function",
+        videoDecoderH264: false,
+        crypto: false,
+        wasmExecution: false,
+        fetchStream: false,
+        webgl: {}
+    };
+    try {
+        report.crypto = (await crypto.subtle.digest("SHA-256", Uint8Array.of(1, 2, 3))).byteLength === 32;
+    } catch {}
+    try {
+        await WebAssembly.instantiate(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0));
+        report.wasmExecution = true;
+    } catch {}
+    try {
+        const response = await fetch("data:application/octet-stream;base64,AQID");
+        const reader = response.body.getReader();
+        const chunk = await reader.read();
+        report.fetchStream = chunk.value?.byteLength === 3 && (await reader.read()).done;
+    } catch {}
+    if (report.webCodecs) {
+        try {
+            const config = await VideoDecoder.isConfigSupported({
+                codec: "avc1.42E01E", codedWidth: 1280, codedHeight: 720
+            });
+            report.videoDecoderH264 = config.supported;
+        } catch {}
+    }
+    for (const kind of ["webgl", "webgl2"]) {
+        try {
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 8;
+            const gl = canvas.getContext(kind);
+            if (!gl) {
+                report.webgl[kind] = false;
+                continue;
+            }
+            gl.clearColor(1, 0.25, 0, 1);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            const pixel = new Uint8Array(4);
+            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            report.webgl[kind] = gl.getError() === 0 && pixel[0] === 255 &&
+                pixel[1] >= 63 && pixel[1] <= 65 && pixel[2] === 0 && pixel[3] === 255;
+        } catch { report.webgl[kind] = false; }
+    }
+    const result = JSON.stringify(report);
+    document.getElementById("result").textContent = JSON.stringify(report, null, 2);
+    console.log("[platform-probe] " + result);
+    window.webkit?.messageHandlers?.platformProbe?.postMessage(result);
+})();
+</script>

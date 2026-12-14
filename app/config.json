@@ -1,5 +1,5 @@
 {
-    "label": "WPE Browser",
+    "label": "WPE Browser for Trimui smart pro s",
     "icon": "icon.png",
     "launch": "launch.sh",
     "description": "WPE WebKit web browser"

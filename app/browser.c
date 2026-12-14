@@ -107,7 +107,7 @@ typedef struct {
     gboolean portrait;          /* page shown rotated 90 degrees counterclockwise, like mpv's portrait videos */
     int phys_w, phys_h;         /* the panel (landscape), from SDL; WPE_TSP_SCREEN=WxH simulates another */
     int screen_w, screen_h;     /* logical screen: phys_w x phys_h, swapped in portrait mode */
-    const char *device;         /* "smartpro", "brick" or "brickpro" (WPE_TSP_DEVICE, from launch.sh) */
+    const char *device;         /* model identifier from launch.sh */
     gboolean dpad_pointer;      /* no sticks (Brick): the d-pad moves the pointer, L1/R1 scroll */
     float ui_scale;             /* menus, keyboard, pointer: 1 on the Smart Pro */
     SDL_Texture *canvas;        /* portrait mode: everything is drawn here, then rotated onto the screen */
@@ -222,6 +222,24 @@ static void present(void)
         SDL_RenderCopyEx(app.renderer, app.canvas, NULL,
                          &(SDL_Rect){ (app.phys_w - app.screen_w) / 2, (app.phys_h - app.screen_h) / 2, app.screen_w, app.screen_h },
                          -90, NULL, SDL_FLIP_NONE);
+    }
+    if (g_getenv("WPE_TSP_FRAME_PROBE")) {
+        static gint64 last_probe;
+        gint64 now = g_get_monotonic_time();
+        if (app.frame && now - last_probe >= 5 * G_USEC_PER_SEC) {
+            Uint32 pixels[3] = {0};
+            int width = 0, height = 0;
+            SDL_GetRendererOutputSize(app.renderer, &width, &height);
+            int result = width > 0 && height > 12 ? 0 : -1;
+            for (int i = 0; i < 3 && result == 0; ++i) {
+                SDL_Rect point = { width * (2 * i + 1) / 6, 12, 1, 1 };
+                result = SDL_RenderReadPixels(app.renderer, &point, SDL_PIXELFORMAT_ARGB8888,
+                                              &pixels[i], sizeof pixels[i]);
+            }
+            fprintf(stderr, "[display-pixels] result=%d colors=%06x,%06x,%06x\n", result,
+                    pixels[0] & 0xffffff, pixels[1] & 0xffffff, pixels[2] & 0xffffff);
+            last_probe = now;
+        }
     }
     SDL_RenderPresent(app.renderer);
     app.needs_present = FALSE;

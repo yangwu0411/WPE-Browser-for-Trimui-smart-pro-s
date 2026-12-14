@@ -1,0 +1,6 @@
+{
+    "label": "WPE WebKit 2.54.4 测试版",
+    "icon": "icon.png",
+    "launch": "launch.sh",
+    "description": "Smart Pro S Mali + WebCodecs"
+}

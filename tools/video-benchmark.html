@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WPE local video benchmark</title>
+<style>
+html,body { margin: 0; height: 100%; background: black }
+video { width: 100%; height: 100%; object-fit: contain }
+</style>
+<video id="sample" src="test720.mp4" autoplay muted loop playsinline controls></video>
+<script>
+const video = document.getElementById("sample");
+setInterval(() => {
+    const now = video.currentTime;
+    let ahead = 0;
+    for (let i = 0; i < video.buffered.length; i++) {
+        if (video.buffered.start(i) <= now && video.buffered.end(i) >= now)
+            ahead = video.buffered.end(i) - now;
+    }
+    const values = [Math.round(now * 1000), Math.round(ahead * 1000), video.readyState,
+        video.error?.code || 0, video.getVideoPlaybackQuality?.().droppedVideoFrames || 0];
+    window.webkit?.messageHandlers?.youtubeBuffer?.postMessage(values.join(" "));
+}, 2500);
+</script>

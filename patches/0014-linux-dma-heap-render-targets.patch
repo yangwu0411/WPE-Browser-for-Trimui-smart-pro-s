@@ -1,0 +1,78 @@
+--- a/Source/WebKit/UIProcess/glib/WebProcessPoolGLib.cpp
++++ b/Source/WebKit/UIProcess/glib/WebProcessPoolGLib.cpp
+@@ -204,8 +204,8 @@
+ #if OS(ANDROID)
+         parameters.rendererBufferTransportMode.add(RendererBufferTransportMode::Hardware);
+ #endif
+-        // Devices without GBM can still share DMA-bufs allocated from ION (see AcceleratedSurface).
+-        if (g_getenv("WEBKIT_DMABUF_ION"))
++        // Hardware buffers can also come from ION or a Linux DMA heap.
++        if (g_getenv("WEBKIT_DMABUF_ION") || g_getenv("WEBKIT_DMABUF_HEAP"))
+             parameters.rendererBufferTransportMode.add(RendererBufferTransportMode::Hardware);
+         parameters.rendererBufferTransportMode.add(RendererBufferTransportMode::SharedMemory);
+     }
+--- a/Source/WebKit/WebProcess/WebPage/CoordinatedGraphics/AcceleratedSurface.cpp
++++ b/Source/WebKit/WebProcess/WebPage/CoordinatedGraphics/AcceleratedSurface.cpp
+@@ -554,6 +554,32 @@
+     return device;
+ }
+ 
++struct DMAHeapAllocation {
++    uint64_t length;
++    uint32_t fd;
++    uint32_t fdFlags;
++    uint64_t heapFlags;
++};
++
++static int dmaHeapDevice()
++{
++    static int device = [] {
++        const char* path = getenv("WEBKIT_DMABUF_HEAP");
++        if (!path || !PlatformDisplay::sharedDisplay().eglExtensions().EXT_image_dma_buf_import)
++            return -1;
++        return open(path, O_RDONLY | O_CLOEXEC);
++    }();
++    return device;
++}
++
++static UnixFileDescriptor allocateDMAHeapBuffer(size_t length)
++{
++    DMAHeapAllocation data = { length, 0, O_RDWR | O_CLOEXEC, 0 };
++    if (ioctl(dmaHeapDevice(), _IOWR('H', 0, DMAHeapAllocation), &data))
++        return { };
++    return UnixFileDescriptor(static_cast<int>(data.fd), UnixFileDescriptor::Adopt);
++}
++
+ static UnixFileDescriptor ionAllocate(size_t length)
+ {
+     unsigned heapMask = strtoul(getenv("WEBKIT_DMABUF_ION"), nullptr, 0);
+@@ -578,16 +604,17 @@
+ 
+ bool AcceleratedSurface::RenderTargetION::isAvailable()
+ {
+-    return ionDevice() >= 0;
++    return dmaHeapDevice() >= 0 || ionDevice() >= 0;
+ }
+ 
+ std::unique_ptr<AcceleratedSurface::RenderTarget> AcceleratedSurface::RenderTargetION::create(AcceleratedSurface& surface, const IntSize& size)
+ {
+     // GPUs want aligned rows (the PowerVR GE8300 rejects e.g. 1279 * 4 bytes): pad to 32 pixels.
+     uint32_t stride = ((size.width() + 31) & ~31) * 4;
+-    auto fd = ionAllocate(static_cast<size_t>(stride) * size.height());
++    const size_t sizeInBytes = static_cast<size_t>(stride) * size.height();
++    auto fd = dmaHeapDevice() >= 0 ? allocateDMAHeapBuffer(sizeInBytes) : ionAllocate(sizeInBytes);
+     if (!fd) {
+-        WTFLogAlways("Failed to allocate ION buffer of size %dx%d: %s", size.width(), size.height(), safeStrerror(errno).data());
++        WTFLogAlways("Failed to allocate shared DMA buffer of size %dx%d: %s", size.width(), size.height(), safeStrerror(errno).data());
+         return nullptr;
+     }
+ 
+@@ -611,7 +638,7 @@
+     };
+     auto image = PlatformDisplay::sharedDisplay().createEGLImage(EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, nullptr, imageAttributes);
+     if (!image) {
+-        WTFLogAlways("Failed to create EGL image for ION buffer of size %dx%d", size.width(), size.height());
++        WTFLogAlways("Failed to create EGL image for shared DMA buffer of size %dx%d", size.width(), size.height());
+         return nullptr;
+     }
+ 

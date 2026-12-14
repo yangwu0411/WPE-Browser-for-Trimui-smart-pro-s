@@ -74,8 +74,7 @@ static Frame *import(SDL_Renderer *renderer, WPEBufferDMABuf *buffer)
 {
     int width = wpe_buffer_get_width(WPE_BUFFER(buffer));
     int height = wpe_buffer_get_height(WPE_BUFFER(buffer));
-    /* The buffer is ARGB8888 (BGRA bytes); the GL sampler returns proper RGBA for it, so the
-     * texture must use SDL's unswizzled GLES format (ABGR8888 = RGBA bytes). */
+    gboolean mali_heap = g_getenv("WEBKIT_DMABUF_HEAP") != NULL;
     SDL_Texture *texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC, width, height);
     if (!texture)
         return NULL;
@@ -90,7 +89,10 @@ static Frame *import(SDL_Renderer *renderer, WPEBufferDMABuf *buffer)
     EGLint attributes[] = {
         EGL_WIDTH, width,
         EGL_HEIGHT, height,
-        EGL_LINUX_DRM_FOURCC_EXT, (EGLint)wpe_buffer_dma_buf_get_format(buffer),
+        /* The firmware Mali EGL consumer swaps R/B on the ARGB render target.
+         * Import the same bytes as ABGR on this path. */
+        EGL_LINUX_DRM_FOURCC_EXT, mali_heap ? 0x34324241 /* AB24 */
+            : (EGLint)wpe_buffer_dma_buf_get_format(buffer),
         EGL_DMA_BUF_PLANE0_FD_EXT, wpe_buffer_dma_buf_get_fd(buffer, 0),
         EGL_DMA_BUF_PLANE0_OFFSET_EXT, (EGLint)wpe_buffer_dma_buf_get_offset(buffer, 0),
         EGL_DMA_BUF_PLANE0_PITCH_EXT, (EGLint)wpe_buffer_dma_buf_get_stride(buffer, 0),

@@ -2,7 +2,12 @@
 # TrimUI app launcher for the WPE browser.
 
 progdir="$(dirname "$(readlink -f "$0")")"
-cd "$progdir"
+cd "$progdir" || exit 1
+if [ "${progdir##*/}" = WPESmart ]; then
+    export WPE_TSP_DEVICE=smartpros
+    export WPE_TSP_MALI_DMA_HEAP=${WPE_TSP_MALI_DMA_HEAP:-1}
+    export WEBKIT_EXEC_PATH="$progdir/libexec/wpe-webkit-2.0"
+fi
 
 # User settings live in settings.conf (the browser's Settings page edits it). Updates ship
 # settings.default.conf, so unpacking a release over the folder never touches the user's file: the
@@ -33,6 +38,18 @@ for key in $keys; do
 done
 caller_gst_rank=${GST_PLUGIN_FEATURE_RANK:-}
 # Read settings.conf: at start, and again when the browser restarts itself to apply settings
+# Model: TrimUI's MainUI names it ("Trimui Smart Pro", "Trimui Brick", "Trimui Brick Pro"); the
+# browser picks its default page scale from it, and on the Brick (no sticks) the d-pad moves the
+# pointer. Without the string the browser guesses from the screen size.
+if [ -z "${WPE_TSP_DEVICE:-}" ]; then
+    case "$(strings /usr/trimui/bin/MainUI 2>/dev/null | grep -m 1 '^Trimui')" in
+        "Trimui Brick Pro") export WPE_TSP_DEVICE=brickpro ;;
+        "Trimui Brick") export WPE_TSP_DEVICE=brick ;;
+        "Trimui Smart Pro") export WPE_TSP_DEVICE=smartpro ;;
+        "Trimui Smart Pro S") export WPE_TSP_DEVICE=smartpros ;;
+    esac
+fi
+
 load_settings() {
     for key in $keys; do
         unset "$key"
@@ -48,6 +65,11 @@ load_settings() {
             unset "WPE_TSP_$key"
         fi
     done
+    if [ "$WPE_TSP_DEVICE" = smartpros ]; then
+        # The A133P Cedar decoder traps during initialization on the A523.
+        export WPE_TSP_HW_VIDEO_DECODE=0
+        export WPE_TSP_SCALE="${WPE_TSP_SCALE:-1.2}"
+    fi
     # H.264 on the Allwinner Cedar hardware decoder (FFmpeg's h264_cedar, which falls back to
     # software by itself when the hardware can't be used): ranked above the software avdec_h264.
     # HW_VIDEO_DECODE=0 hides it.
@@ -59,17 +81,6 @@ load_settings() {
     export GST_PLUGIN_FEATURE_RANK="$cedar_rank,$caller_gst_rank"
 }
 load_settings
-
-# Model: TrimUI's MainUI names it ("Trimui Smart Pro", "Trimui Brick", "Trimui Brick Pro"); the
-# browser picks its default page scale from it, and on the Brick (no sticks) the d-pad moves the
-# pointer. Without the string the browser guesses from the screen size.
-if [ -z "${WPE_TSP_DEVICE:-}" ]; then
-    case "$(strings /usr/trimui/bin/MainUI 2>/dev/null | grep -m 1 '^Trimui')" in
-        "Trimui Brick Pro") export WPE_TSP_DEVICE=brickpro ;;
-        "Trimui Brick") export WPE_TSP_DEVICE=brick ;;
-        "Trimui Smart Pro") export WPE_TSP_DEVICE=smartpro ;;
-    esac
-fi
 
 # Fonts: bundled DejaVu first; the device's Source Han Sans (/usr/trimui/res/full.ttf) as
 # fallback for characters DejaVu lacks (Chinese, Japanese, Korean). regular.ttf in the same
@@ -97,6 +108,7 @@ export XDG_DATA_DIRS="$progdir/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/shar
 # Profile (cookies, local storage) and HTTP cache on the internal ext4 partition:
 # WebKit's disk cache needs hard links, which the exFAT SD card doesn't support.
 datadir=/mnt/UDISK/wpe-browser
+[ "$WPE_TSP_DEVICE" = smartpros ] && datadir=/mnt/UDISK/wpe-browser-smartpros
 export HOME="$datadir"
 export XDG_DATA_HOME="$datadir/data"
 export XDG_CACHE_HOME="$datadir/cache"
@@ -123,7 +135,19 @@ export WEBKIT_SKIA_MSAA_SAMPLE_COUNT=${WEBKIT_SKIA_MSAA_SAMPLE_COUNT:-0}
 # Layers composited by TextureMapper instead of Skia (tiles are still painted by Skia): Skia
 # draws a 720p video frame in ~10 ms of GPU time (TextureMapper: ~4 ms), which held 720p60 at
 # ~44 fps; with TextureMapper it shows ~58. Page scrolling is the same (59 fps either way).
-export WEBKIT_USE_SKIA_FOR_COMPOSITION=${WEBKIT_USE_SKIA_FOR_COMPOSITION:-0}
+if [ "$WPE_TSP_DEVICE" = smartpros ]; then
+    # CPU tile painting avoids Mali corruption; Skia composition improves video cadence.
+    export WEBKIT_USE_SKIA_FOR_COMPOSITION=${WEBKIT_USE_SKIA_FOR_COMPOSITION:-1}
+    export WPE_TSP_SCREEN=${WPE_TSP_SCREEN:-1024x576}
+    export WPE_TSP_ZERO_COPY=0
+    if [ "${WPE_TSP_MALI_DMA_HEAP:-0}" = 1 ]; then
+        export WEBKIT_DMABUF_HEAP=/dev/dma_heap/system
+        export WPE_TSP_SCREEN=${WPE_TSP_MALI_SCREEN:-1280x720}
+        export WPE_TSP_SCALE=${WPE_TSP_MALI_SCALE:-1.5}
+    fi
+else
+    export WEBKIT_USE_SKIA_FOR_COMPOSITION=${WEBKIT_USE_SKIA_FOR_COMPOSITION:-0}
+fi
 # One web process at a time: no per-site process swapping and no cache of suspended
 # processes (each costs 100-200 MB; several at once exhaust the 1 GB RAM).
 export WEBKIT_DISABLE_PSON=1
